@@ -37,7 +37,9 @@ está em [`docs/`](./docs/README.md):
 | [5. Backend](./docs/05-backend.md) | Camadas, autenticação, variáveis de ambiente, ADRs |
 | [6. Frontend](./docs/06-frontend.md) | Stack, rotas/telas, integração com a API e mapa (repo separado) |
 | [7. Modelo de Dados](./docs/07-modelo-de-dados.md) | Diagrama ER e decisões geoespaciais |
-| [8. Diagramas](./docs/08-diagramas.md) | Casos de uso, sequência e arquitetura |
+| [8. API e Contrato](./docs/08-api-e-contrato.md) | Endpoints, erros e contrato consumido pelo frontend |
+| [9. Diagramas](./docs/09-diagramas.md) | Casos de uso, sequência e arquitetura |
+| [10. Como Rodar](./docs/10-como-rodar.md) | Execução do backend e do frontend |
 
 ---
 
@@ -425,13 +427,13 @@ Base: todas as rotas abaixo são prefixadas por **`/api`** (exceto o servir est�
 | GET | `/occurrences/:id` | ⚪ | Detalha a ocorrência (inclui `media` e, se autenticado, `voted_user`) |
 | POST | `/occurrences` | 🔵 | Cria ocorrência (anti-duplicidade + geofencing) |
 | PATCH | `/occurrences/:id` | 🔵 | Edita campos (autor/admin, dentro da janela de 24 h) |
-| PATCH | `/occurrences/:id/status` | 🔵 | Transição de status (validada pela máquina de estados) |
+| PATCH | `/occurrences/:id/status` | 🔵 | Transição de status (autor, agente ou admin; validada pela máquina de estados) |
 | DELETE | `/occurrences/:id` | 🔵 | Remove a ocorrência (e suas mídias) |
 | GET | `/occurrences/:id/media` | 🟢 | Lista mídias |
 | POST | `/occurrences/:id/media` | 🔵 | Envia mídias (`multipart`, campo `media`) |
 | DELETE | `/occurrences/:id/media/:mediaId` | 🔵 | Remove uma mídia |
 | GET | `/occurrences/:id/reopens` | 🟢 | Histórico de recorrência (cadeia de reaberturas) |
-| POST | `/occurrences/:id/reopen` | 🔵 | Reabre (cria nova ocorrência encadeada; `reason` obrigatório) |
+| POST | `/occurrences/:id/reopen` | 🔵 | Reabre (autor, agente ou admin; cria nova ocorrência encadeada; `reason` obrigatório) |
 | GET | `/occurrences/:id/status-history` | 🟢 | Trilha de auditoria de status |
 
 ### Avaliações (votos)
@@ -523,7 +525,7 @@ Códigos HTTP usados: **200/201/204** (sucesso), **400** (validação), **401** 
 
 ## Documentação OpenAPI
 
-A especificação completa está em [`openapi.json`](./openapi.json) (OpenAPI 3.0.3, 37 operações). Você pode:
+A especificação completa está em [`openapi.json`](./openapi.json) (OpenAPI 3.0.3, 48 operações). Você pode:
 
 - importá-la em ferramentas como **Swagger UI**, **Redoc**, **Postman** ou **Insomnia**;
 - ou servir uma UI a partir dela durante o desenvolvimento.
