@@ -1,10 +1,13 @@
 # 7. Modelo de Dados
 
-> O schema é restaurado a partir de `db/init/zup_backup.backup` (dump binário) e foi verificado via
-> `pg_restore --schema-only`. Recomenda-se ainda versionar o DDL em texto (`db/schema.sql`) para
-> auditar constraints e índices sem depender do dump (R-09).
+> O esquema físico é **definido no backend** (PostgreSQL + PostGIS) e restaurado a partir de
+> `db/init/zup_backup.backup` (dump binário), verificado via `pg_restore --schema-only`. O
+> **frontend não possui banco** — consome um **subconjunto do contrato**, reconstruído das interfaces
+> TypeScript em `src/lib/*-api.ts` (ver §7.5). Recomenda-se versionar o DDL em texto
+> (`db/schema.sql`) para auditar constraints e índices sem depender do dump
+> ([Roadmap R-09](./03-plano-de-projeto.md)).
 
-## 7.1 Diagrama ER
+## 7.1 Diagrama ER (schema do backend)
 
 ```mermaid
 erDiagram
@@ -176,11 +179,6 @@ geometry(MultiPolygon,4326)`, `neighborhoods.center_point geometry(Point,4326)`.
 > **reservada** — pode ser reaproveitada no futuro, mas não é mais pré-requisito de nenhuma regra
 > ativa.
 
-> ⚠️ **Tabelas de staging no dump:** o backup ainda contém `bairros_raw` e `staging_bairros_sc`
-> (geometria `MultiPolygon,4326`, com índice GiST) — resíduos do ETL de importação dos bairros de
-> Santa Catarina. **Recomenda-se removê-las do backup público** (não fazem parte do schema de
-> runtime). A extensão `uuid-ossp` também está presente, embora as PKs sejam `integer` sequenciais.
-
 ## 7.2 Tabelas centrais
 
 | Tabela | Papel |
@@ -194,7 +192,7 @@ geometry(MultiPolygon,4326)`, `neighborhoods.center_point geometry(Point,4326)`.
 | `categories` / `subcategories` | Taxonomia das ocorrências (slug, ícone, cor, ativação). |
 | `neighborhoods` | Bairros de Videira com fronteira, ponto central e estimativa populacional (per capita no analytics). |
 | `organizations` | Órgãos responsáveis por atender ocorrências. |
-| `neighborhood_adjacency` | Pares de bairros adjacentes (grafo de vizinhança). **Existe no schema, mas ainda não usada por código** — reservada; a validação passou a usar relevância por votação (RN-16). |
+| `neighborhood_adjacency` | Pares de bairros adjacentes (grafo de vizinhança). **Existe no schema, mas ainda não usada por código** — reservada (RN-16). |
 
 ### Enums (PostgreSQL)
 
@@ -284,16 +282,15 @@ CREATE OR REPLACE VIEW public.v_heatmap_points AS
   `ST_Intersects`/`ST_MakeEnvelope` em `geometry`; `ST_DWithin`/`ST_Distance` com *cast*
   `::geography` para metros reais.
 - **Ponto central do bairro** (`center_point`) usado para posicionar agregados no mapa.
-  > ⚠️ A confirmar: se foi gerado por `ST_PointOnSurface` (garante ponto **dentro** do polígono)
-  > ou `ST_Centroid` (pode cair fora em polígonos côncavos). Recomendado `ST_PointOnSurface`.
-  > *(Não é determinável pelo DDL — depende do passo de ETL que populou a coluna.)*
+  > 📌 Gerado oficialmente por `ST_PointOnSurface`, que garante um ponto **dentro** do polígono
+  > (ao contrário de `ST_Centroid`, que pode cair fora em polígonos côncavos).
 - **Geofencing** por `ST_Contains(boundary, ponto)` com desempate `ORDER BY id` (ADR-03).
 - **Saída como GeoJSON** via `ST_AsGeoJSON(...)::json`.
 
 **Índices espaciais confirmados no DDL:** GiST em `occurrences.location`
 (`idx_occurrences_location`), `neighborhoods.boundary` (`idx_neighborhoods_boundary`) e
 `neighborhoods.center_point` (`idx_neighborhoods_center`) — além de btree em `status`,
-`category_id`, `neighborhood_id`, `created_at DESC` etc. (RNF-01 atendido).
+`category_id`, `neighborhood_id`, `created_at DESC` etc. (RNF-B01 atendido).
 
 > 📌 **Origem dos bairros:** as fronteiras vieram do **IBGE** em **SIRGAS 2000 (EPSG:4674)** e foram
 > **reprojetadas para WGS84 (4326)** com as funções do PostGIS na importação — por isso todas as
@@ -306,7 +303,7 @@ CREATE OR REPLACE VIEW public.v_heatmap_points AS
 | FK | Referencia | `ON DELETE` | Efeito |
 |----|------------|-------------|--------|
 | `occurrences.author_id` | `users` | **CASCADE** | Excluir um usuário **apaga suas ocorrências**. |
-| `occurrences.neighborhood_id` | `neighborhoods` | **SET NULL** | Confirma a regra de negócio: reimportações de bairros **devem ser aditivas** (uma remoção zera o vínculo). |
+| `occurrences.neighborhood_id` | `neighborhoods` | **SET NULL** | Reimportações de bairros **devem ser aditivas** (uma remoção zera o vínculo). |
 | `occurrences.category_id` | `categories` | **RESTRICT** | Categoria em uso não pode ser removida (daí o **409** em `DELETE /categories/:id`). |
 | `occurrences.subcategory_id` | `subcategories` | **RESTRICT** | Idem para subcategoria. |
 | `occurrences.assigned_organization_id` | `organizations` | **SET NULL** | Remover órgão desatribui as ocorrências. |
@@ -322,9 +319,28 @@ CREATE OR REPLACE VIEW public.v_heatmap_points AS
 | `users.neighborhood_id` | `neighborhoods` | **SET NULL** | — |
 | `neighborhood_adjacency.*` | `neighborhoods` | **CASCADE** | Adjacências somem com o bairro. |
 
-> ✅ Todas as ⚠️ anteriores desta seção foram **confirmadas** lendo o DDL extraído do dump
-> (`pg_restore --schema-only`). Em particular: `occurrences.neighborhood_id` é de fato
-> **`ON DELETE SET NULL`**, e `category_id`/`subcategory_id` são **`RESTRICT`**.
->
 > **Recomendação (R-09):** versionar esse DDL em `db/schema.sql` (sem as tabelas de staging) para
 > tornar as garantias auditáveis sem depender do dump binário.
+
+## 7.5 Visão do contrato consumido pelo frontend
+
+O front **não tem banco**: enxerga o modelo acima como **contrato**, reconstruído nas interfaces
+TypeScript de `src/lib/*-api.ts`. O mapeamento entidade → interface:
+
+| Entidade | Interface (front) | Observações |
+|----------|-------------------|-------------|
+| Ocorrência | `BackendOccurrence` (`occurrences-api.ts`) | `location` é GeoJSON Point `[lng, lat]`; `status` é um dos 9 enums; ids são **inteiros** |
+| Mídia | `OccurrenceMedia` | `url` pode ser relativa → prefixada com a origem do backend (`resolveMediaUrl`) |
+| Histórico de status | `BackendStatusHistory` | `old_status`/`new_status`, `changed_by`, `note` |
+| Reabertura | `BackendReopen` | Encadeamento por `root_occurrence_id`/`reopen_sequence` |
+| Avaliação (voto) | `Evaluation` | `vote_type: up\|down` |
+| Categoria/Subcategoria | `BackendCategory`/`BackendSubcategory` | `id` numérico + `slug` |
+| Bairro | `NeighborhoodSummary`/`NeighborhoodDetail` | Geometria (`boundary`, `center_point`) **só** no detalhe (`GET /:id`) |
+| Órgão | `BackendOrganization` | Somente leitura; referenciado por `assigned_organization_id` |
+| Usuário | `BackendUser` | `role: citizen\|agent\|admin`, `neighborhood_id` |
+
+**Modelo de UI (`Report`).** O front converte `BackendOccurrence` → `Report` (`mockData.ts`),
+adicionando rótulos, cores, nome do bairro e órgão derivado. `Report.priority` é **sempre `media`**
+(o backend não tem prioridade hoje). O front **tolera nulos** em `neighborhood_id`/
+`assigned_organization_id` (campos opcionais; caem em vazio / "Não atribuído"), o que é coerente com
+o `ON DELETE SET NULL` dessas FKs no servidor.

@@ -1,5 +1,8 @@
 # 5. Documentação Técnica do Backend
 
+> O backend é a API REST **ProjetoZup** (Node.js 20 + Express 5 · PostgreSQL 17 + PostGIS 3.5).
+> Repositório: <https://github.com/Grogww/ProjetoZup>.
+
 ## 5.1 Estrutura de pastas
 
 Arquitetura em camadas: **routes → controller → service → model**.
@@ -39,9 +42,9 @@ src/
 
 ## 5.2 Documentação da API
 
-A referência completa de endpoints está no **[`README.md`](../README.md#referência-da-api)** da
-raiz e na **especificação OpenAPI 3.0** versionada em
-[`openapi.json`](../openapi.json) (importável em Swagger UI, Redoc, Postman ou Insomnia).
+A referência completa de endpoints está em **[08. API e Contrato](./08-api-e-contrato.md)** e na
+**especificação OpenAPI 3.0** versionada em `openapi.json` na raiz do repositório do backend
+(importável em Swagger UI, Redoc, Postman ou Insomnia).
 
 Resumo dos grupos de rotas (todas sob `/api`, exceto o estático `/uploads`):
 
@@ -69,7 +72,7 @@ Ver a **[matriz de permissões](./04-perfis-e-permissoes.md)** para o detalhamen
 - **Reset de senha:** token aleatório enviado por e-mail, **armazenado hasheado (SHA-256)**, de
   **uso único**, com expiração configurável; endpoints com **rate limiting**.
 - **Autorização:** middlewares `auth`/`optionalAuth`/`requireRole` + checagem de *ownership* no
-  service (ver [Perfis e Permissões §4.3](./04-perfis-e-permissoes.md)).
+  service (ver [Perfis e Permissões §4.5](./04-perfis-e-permissoes.md)).
 
 ### Transição da autenticação (mock → real)
 
@@ -82,8 +85,8 @@ sua remoção).
 
 ## 5.4 Variáveis de ambiente
 
-Carregadas via `dotenv`. Lista completa e padrões no
-**[`README.md`](../README.md#variáveis-de-ambiente)** e no `.env.example`. Agrupadas por função:
+Carregadas via `dotenv`. Lista completa e padrões em **[10. Como Rodar](./10-como-rodar.md)** e no
+`.env.example`. Agrupadas por função:
 
 | Grupo | Variáveis |
 |-------|-----------|
@@ -100,7 +103,8 @@ Carregadas via `dotenv`. Lista completa e padrões no
 ## 5.5 Tratamento de erros
 
 Os erros de domínio carregam um `err.code` simbólico no service; o controller o mapeia para HTTP.
-Resposta padrão: `{ "error": "<mensagem>", "details?: {...} }`.
+Resposta padrão: `{ "error": "<mensagem>", "details?: {...} }`. Detalhes e exemplos em
+[08. API e Contrato](./08-api-e-contrato.md#84-formato-de-erros).
 
 | HTTP | Quando |
 |------|--------|
